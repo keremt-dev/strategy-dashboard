@@ -9,7 +9,7 @@ import time
 
 from .constants import KPI_ZONE, METRIC_NAMES, VIS, ZONE, chart_look
 from .spec import (FILTER_STYLES, REUSABLE, Names, SpecError, _as_list, check_data, check_structure, date_form,
-                   expand_kpi_notes, geo_forms, number_formats, zone_kind)
+                   expand_kpi_notes, filter_targets, geo_forms, number_formats, zone_kind)
 from .transport import StrategyError
 from .util import bgr
 
@@ -150,6 +150,9 @@ class Builder:
         if sp.get('background'):
             self._phase('dashboard background')
             self._step('background', lambda: s.dashboard_format(background=sp['background']))
+        if sp.get('no_data_message'):
+            self._phase('no data message')
+            self._step('no_data_message', lambda: s.no_data_message(sp['no_data_message']))
         self._phase('save')
         s.set_current_panel(first)
         folder = sp.get('folder_id') or self.conn.my_folder(sp.get('folder') or 'My Reports')
@@ -225,9 +228,29 @@ class Builder:
             srcs = [self.keys[x]['key'] for x in it['sources']]
             self._step(f'item {it["id"]}', lambda: s.add_narratives(key, layout, srcs, it['instruction'], pk))
             self._viz_common(it, key)
+        for it in pg['items']:
+            if it.get('filter_targets') or it.get('highlight_targets'):
+                self._step(f'item {it["id"]} targets', lambda: self._targets(it, pg['items']))
         ff = [{'k': key, 'x': it['box'][0], 'y': it['box'][1], 'w': it['box'][2], 'h': it['box'][3],
                **({'exactHeight': True} if it.get('exact_height') else {})} for it, key in layout_items]
         self._step(f'page {pg["id"]} layout', lambda: s.set_freeform_layout(pk, ff))
+
+    def _targets(self, it, page_items):
+        """A click on this item filters or highlights others (reference/interaction-catalog.md)."""
+        fil, hi = ([self.keys[t]['key'] for t in ids or []]
+                   for ids in (filter_targets(it, page_items), it.get('highlight_targets')))
+        src = self.keys[it['id']]
+        self.s.vis_as_filter(src.get('grid') or src['key'], fil, hi, control_key=self._alloc() if fil else None,
+                             group_keys=[self._alloc() for _ in fil])
+
+    def _limit(self, it, key):
+        """limit and not_null: both live in the visualization's one metric limit."""
+        N, lim = self.names, it.get('limit')
+        nn = [(N.metric(m), m) for m in it.get('not_null') or []]
+        if lim:
+            self.s.metric_limit(key, N.metric(lim['metric']), lim['metric'], lim.get('op', '<='), lim['value'], not_null=nn)
+        elif nn:
+            self.s.metrics_not_null(key, nn)
 
     # ---- visualizations ----
     def _zone_fields(self, zones):
@@ -327,9 +350,6 @@ class Builder:
                 s.chart_format(key, vis, props)
             if th:
                 s.metric_thresholds(key, N.metric(th['on']), th['bands'], th.get('basis', 'value'))
-            if it.get('limit'):
-                lim = it['limit']
-                s.metric_limit(key, N.metric(lim['metric']), lim['metric'], lim.get('op', '<='), lim['value'])
             if it.get('series_color'):
                 metric_id = next(f['unitId'] for f in fields if f['unitType'] == 4 and f['unitId'] != METRIC_NAMES)
                 s.metric_colors({metric_id: it['series_color']}, key)
@@ -387,6 +407,7 @@ class Builder:
                            target=N.metric(it['target']) if it.get('target') else None,
                            break_by=N.attribute(it['break_by']) if it.get('break_by') else None,
                            colors=it.get('colors'), props=it.get('props'))
+        self._limit(it, key)
         for attr, values in (it.get('keep_only') or {}).items():
             s.keep_only(key, N.attribute(attr), values)
         self._viz_common(it, key)
@@ -439,6 +460,10 @@ class Builder:
                                       merge_column_headers=it.get('merge_column_headers', True))
         self._viz_common({k: v for k, v in it.items() if k != 'title'}, r['stitchedKey'])
         self._grid_extras(it, r['gridKey'])
+        if it.get('column_widths'):
+            cw, rows = it['column_widths'], _as_list(it.get('rows'))
+            self.s.grid_column_widths(r['stitchedKey'], g, {N.attribute(n): w for n, w in cw.items() if n in rows},
+                                      {N.metric(n): w for n, w in cw.items() if n not in rows})
         return r
 
     def _grid_extras(self, it, g):
@@ -455,9 +480,12 @@ class Builder:
             s.number_format([N.metric(m)], f, 7, g)
         if it.get('sort'):
             s.sort_by_metric(g, N.metric(it['sort']['metric']), it['sort'].get('ascending', False))
-        if it.get('limit'):
-            lim = it['limit']
-            s.metric_limit(g, N.metric(lim['metric']), lim['metric'], lim.get('op', '<='), lim['value'])
+        self._limit(it, g)
+        if it.get('totals'):
+            rows = [N.attribute(a) for a in _as_list(it['rows'])]
+            srt = it.get('sort')
+            s.grid_totals(g, rows if it.get('subtotals') else rows[:1], it['totals'],
+                          sort=(N.metric(srt['metric']), srt.get('ascending', False)) if srt else None)
         for th in it.get('thresholds') or []:
             on = th['on']
             if th.get('elements'):

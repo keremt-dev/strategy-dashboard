@@ -210,6 +210,55 @@ def check_keep_only(w, ko):
     return []
 
 
+TARGET_SOURCES = ('chart', 'line', 'grid', 'bubble')
+TARGETS = ('kpi_card', 'chart', 'line', 'grid', 'bubble')
+
+
+def filter_targets(it, page_items):
+    """The item's filter_targets as ids; "page" is every item on the page that can be a target and is not highlighted."""
+    if it.get('filter_targets') != 'page':
+        return it.get('filter_targets')
+    skip = {it.get('id'), *(it.get('highlight_targets') or [])}
+    return [x['id'] for x in page_items if x.get('type') in TARGETS and x.get('id') not in skip]
+
+
+def check_targets(w, it, page_items):
+    """filter_targets and highlight_targets: ids of items on the same page (reference/interaction-catalog.md)."""
+    p, seen = [], set()
+    types = {x.get('id'): x.get('type') for x in page_items}
+    for k in ('filter_targets', 'highlight_targets'):
+        ids = filter_targets(it, page_items) if k == 'filter_targets' else it.get(k)
+        if ids is None:
+            continue
+        if it.get('type') not in TARGET_SOURCES:
+            p.append(f'{w}: {k} only works on {", ".join(TARGET_SOURCES)} items')
+        if not (isinstance(ids, list) and ids and all(isinstance(t, str) for t in ids)):
+            p.append(f'{w}: {k} must be a list of item ids{' or "page"' if k == 'filter_targets' else ''}')
+            continue
+        for t in ids:
+            if t == it.get('id'):
+                p.append(f'{w}: {k} has the item itself')
+            elif t not in types:
+                p.append(f'{w}: {k} has {t!r}, which is not an item on the same page')
+            elif types[t] not in TARGETS:
+                p.append(f'{w}: {k} has {t!r}, a {types[t]}; targets can be {", ".join(TARGETS)}')
+            if t in seen:
+                p.append(f'{w}: {t!r} is a target twice')
+            seen.add(t)
+    return p
+
+
+def check_not_null(w, it):
+    nn = it.get('not_null')
+    if nn is None:
+        return []
+    if it.get('type') not in ('chart', 'line', 'bubble', 'grid'):
+        return [f'{w}: not_null only works on chart, line, bubble and grid items']
+    if not (isinstance(nn, list) and nn and all(isinstance(m, str) for m in nn)):
+        return [f'{w}: not_null must be a list of metric names']
+    return []
+
+
 def check_gantt(w, it):
     p = [f'{w}: "{k}" (an attribute) is required' for k in ('row', 'start', 'end') if not it.get(k)]
     colors = it.get('colors')
@@ -240,6 +289,22 @@ def check_grid_extras(w, it):
     if srt is not None and not (isinstance(srt, dict) and srt.get('metric')):
         p.append(f'{w}: sort must be {{"metric", "ascending"}}')
     p += check_limit(w, it.get('limit'))
+    if it.get('totals') is not None and it['totals'] not in ('top', 'bottom'):
+        p.append(f'{w}: totals must be "top" or "bottom"')
+    if it.get('totals') and not it.get('rows'):
+        p.append(f'{w}: totals need at least one row attribute')
+    if it.get('subtotals') and not it.get('totals'):
+        p.append(f'{w}: subtotals needs "totals"')
+    cw = it.get('column_widths')
+    if cw is not None:
+        if it.get('columns'):
+            p.append(f'{w}: column_widths does not work with an attribute on "columns" yet')
+        if not (isinstance(cw, dict) and cw and all(_num(v) and 0 < v <= 100 for v in cw.values())):
+            p.append(f'{w}: column_widths must be {{"<row attribute or metric>": <percent of the grid width>}}')
+        else:
+            for name in cw:
+                if name not in fields:
+                    p.append(f'{w}: column_widths has {name!r}, which is not one of the grid\'s rows or metrics')
     for i, th in enumerate(it.get('thresholds') or []):
         ww = f'{w} thresholds[{i}]'
         if not isinstance(th, dict) or not th.get('on'):
@@ -513,6 +578,9 @@ def check_structure(spec):
         p.append('spec: hover_highlight must be true or false (false, the default, disables it)')
     if spec.get('add_to_library') is not None and not isinstance(spec['add_to_library'], bool):
         p.append('spec: add_to_library must be true or false (true shows the dashboard on your own Library home page)')
+    ndm = spec.get('no_data_message')
+    if ndm is not None and not (isinstance(ndm, str) and ndm.strip()):
+        p.append('spec: no_data_message must be a text')
     dms = spec.get('derived_metrics') or []
     if not isinstance(dms, list):
         p.append('spec: derived_metrics must be a list of {"name", "formula", "format"}')
@@ -571,6 +639,7 @@ def check_structure(spec):
             if it.get('keep_only') is not None:
                 p += check_keep_only(w, it['keep_only']) if typ in ('chart', 'line', 'bubble') \
                     else [f'{w}: keep_only only works on chart, line and bubble items']
+            p += check_targets(w, it, its) + check_not_null(w, it)
             if typ == 'map':
                 p += check_map(w, it)
             if typ == 'iconic_kpi':
@@ -755,6 +824,8 @@ def check_data(spec, names):
                             ('break_by', 'attribute'), ('color_by', 'attribute')):
                 for v in _as_list(it.get(k)):
                     need(f'{w} {k}', v, kind)
+        for m in it.get('not_null') or []:
+            need(f'{w} not_null', m, 'metric')
         for a in it.get('keep_only') or {}:
             need(f'{w} keep_only', a, 'attribute')
         if typ == 'grid':

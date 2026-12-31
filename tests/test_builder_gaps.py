@@ -110,6 +110,73 @@ class Sent(unittest.TestCase):
         self.assertEqual([u['unitId'] for u in units if u['zoneId'] == ZONE['breakBy']], [A['State Code'], A['Product Line']])
         self.assertEqual([u['unitId'] for u in units if u['zoneId'] == ZONE['colorBy']], [A['Product Line']])
 
+    def test_targets(self):
+        grid = {'id': 'g', 'type': 'grid', 'rows': ['State Code'], 'metrics': ['Net Flows'], 'filter_targets': ['b'],
+                'highlight_targets': ['k'], 'box': [0, 0, 9, 9]}
+        conn, b, _ = build(spec({**BAR, 'filter_targets': ['k', 'g']}, grid, {**COMBO, 'highlight_targets': ['b']}))
+        K = b.keys
+        bar, table, combo = [a for a in acts(conn) if a['act'] == 'setVisAsFilter']
+        self.assertEqual((bar['sourceKey'], bar['targetKeys']), (K['b']['key'], [K['k']['key'], K['g']['key']]))
+        self.assertEqual(bar['fosKeys'], bar['targetKeys'])
+        self.assertEqual(len(bar['CGBKeys']), 2)                       # one per filtered target
+        self.assertEqual(table['sourceKey'], K['g']['grid'])           # inner grid as source, container as target
+        self.assertEqual((table['targetKeys'], table['fosKeys']), ([K['k']['key'], K['b']['key']], [K['b']['key']]))
+        self.assertEqual(len(table['CGBKeys']), 1)
+        self.assertEqual((combo['fos'], combo['CGBKeys'], 'controlKey' in combo), (False, [], False))
+        new = [k for a in (bar, table) for k in (a['controlKey'], *(c[0] for c in a['CGBKeys']))]
+        self.assertEqual(len(set(new)), 5)
+        self.assertFalse(set(new) & {x for v in K.values() for x in v.values()})
+
+    def test_target_page(self):
+        text = {'id': 't', 'type': 'text', 'text': 'x', 'box': [0, 0, 5, 5]}
+        conn, b, _ = build(spec({**BAR, 'filter_targets': 'page', 'highlight_targets': ['c']}, COMBO, GANTT, text))
+        a, = [a for a in acts(conn) if a['act'] == 'setVisAsFilter']
+        self.assertEqual(a['fosKeys'], [b.keys['k']['key']])     # not itself, the highlighted one, a gantt or a text
+        self.assertEqual(a['targetKeys'], [b.keys['c']['key'], b.keys['k']['key']])
+
+    def test_target_checks(self):
+        self.bad = lambda item, text: self.assertIn(text, ' '.join(check_structure(spec(item))))
+        self.bad({**BAR, 'filter_targets': ['b']}, 'itself')
+        self.bad({**BAR, 'filter_targets': ['nope']}, 'same page')
+        self.bad({**BAR, 'filter_targets': ['k'], 'highlight_targets': ['k']}, 'twice')
+        self.bad({**GANTT, 'filter_targets': ['k']}, 'only works on')
+        self.bad({**BAR, 'not_null': 'Net Flows'}, 'not_null')
+        grid = {'id': 'g', 'type': 'grid', 'rows': ['State Code'], 'metrics': ['Net Flows'], 'box': [0, 0, 9, 9]}
+        self.bad({**grid, 'totals': True}, 'totals')
+        self.bad({**grid, 'column_widths': {'Face Amount': 10}}, 'column_widths')
+        self.bad({**grid, 'columns': ['Year Month'], 'column_widths': {'Net Flows': 10}}, 'columns')
+
+    def test_grid_totals_and_widths(self):
+        grid = {'id': 'g', 'type': 'grid', 'rows': ['State Code', 'Product Line'], 'metrics': ['Net Flows'],
+                'sort': {'metric': 'Net Flows'}, 'totals': 'bottom', 'column_widths': {'State Code': 20, 'Net Flows': 30},
+                'box': [0, 0, 9, 9]}
+        for sub, n in ((False, 1), (True, 2)):
+            conn, b, _ = build(spec({**grid, 'subtotals': sub}))
+            tpl = [u for a in acts(conn) if a.get('keyContext') == b.keys['g']['grid'] for u in a.get('actions', [])]
+            self.assertEqual([u['unitId'] for u in tpl if u['act'] == 'showTotals'],
+                             [A['State Code'], A['Product Line']][:n])
+            move = next(u for u in tpl if u['act'] == 'moveSubTotal')
+            self.assertEqual(move['subTotalsPos'], [3, 0])
+            self.assertIn(M['Net Flows'], move['sorts'][0][0]['key'])
+        rf = [a for a in acts(conn) if a['act'] == 'setGridPropsRMs'][-1]
+        self.assertEqual([m['value'] for m in rf['rfMaps']], [A['State Code'], M['Net Flows'], b.keys['g']['grid']])
+        v = [a for a in acts(conn) if a['act'] == 'setProperty' and a.get('nodeKey') == b.keys['g']['key']][-1]['v']
+        for m in rf['rfMaps']:
+            self.assertIn(m['key'], v)
+
+    def test_not_null(self):
+        def limits(**kw):
+            conn = build(spec({**BAR, 'not_null': ['Face Amount'], **kw}))[0]
+            return [a['limitExp'] for a in acts(conn) if a['act'] == 'saveViewFilterLimit']
+        self.assertEqual(len(limits()), 1)
+        both, = limits(limit={'metric': 'Net Flows', 'value': 5})      # one expression: a second would replace the first
+        self.assertIn('fn="55"', both)
+        self.assertIn('fn="11"', both)
+
+    def test_no_data_message(self):
+        conn = build(spec(BAR, no_data_message='Nothing here'))[0]
+        self.assertEqual([a['fieldValue'] for a in acts(conn) if a['act'] == 'editField'], ['Nothing here'])
+
     def test_library(self):
         class Conn(FakeConn):
             def api(self, method, path, body=None):
