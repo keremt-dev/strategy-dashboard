@@ -8,8 +8,8 @@ Nothing is saved until the last step, so a failure part way leaves nothing behin
 import time
 
 from .constants import KPI_ZONE, METRIC_NAMES, VIS, ZONE, chart_look
-from .spec import (FILTER_STYLES, REUSABLE, Names, SpecError, _as_list, check_data, check_structure, date_form,
-                   expand_kpi_notes, filter_targets, geo_forms, number_formats, zone_kind)
+from .spec import (FILTER_STYLES, REUSABLE, Names, SpecError, _as_list, check_data, check_structure, condition_rules,
+                   date_form, expand_kpi_notes, filter_targets, geo_forms, number_formats, text_form, zone_kind)
 from .transport import StrategyError
 from .util import bgr
 
@@ -123,6 +123,10 @@ class Builder:
                                  f'(see reference/level-metrics.md)', lambda: s.create_derived_metric(
                                      self.ds_id, dm['name'], dm['formula'], dm.get('format')))
                 self.names.metrics[dm['name']]['id'] = mid
+        if sp.get('groups'):
+            self._phase('groups')
+            for g in sp['groups']:
+                self._step(f'group {g["name"]}', lambda: self._group(g))
         self._phase('pages')
         for i, pg in enumerate(sp['pages']):
             if i == 0:
@@ -235,6 +239,21 @@ class Builder:
                **({'exactHeight': True} if it.get('exact_height') else {})} for it, key in layout_items]
         self._step(f'page {pg["id"]} layout', lambda: s.set_freeform_layout(pk, ff))
 
+    def _group(self, g):
+        """A derived attribute that keeps some elements and calls the rest "others" (reference/others-catalog.md)."""
+        a, keep = self.names.attributes[g['attribute']], g['keep']
+        form = text_form(a) or {'id': None, 'name': 'ID'}
+        if isinstance(keep, dict):
+            keep = self.conn.top_elements(self.ds_id, a['id'], form['id'], self.names.metric(keep['by']), keep['top'],
+                                          ascending=keep.get('ascending', False))
+            if not keep or any('"' in e for e in keep):
+                raise ValueError(f'elements that cannot be used: {keep}')
+            self.log(f'    {g["name"]} keeps {", ".join(keep)} (fixed until the next build)')
+        ref = f'[{g["attribute"]}]@{form["name"]}'
+        listed = ', '.join(f'"{e}"' for e in keep)
+        self.names.attributes[g['name']]['id'] = self.s.create_derived_attribute(
+            self.ds_id, g['name'], f'If(({ref} In ({listed})), {ref}, "{g["others"]}")')
+
     def _targets(self, it, page_items):
         """A click on this item filters or highlights others (reference/interaction-catalog.md)."""
         fil, hi = ([self.keys[t]['key'] for t in ids or []]
@@ -244,9 +263,21 @@ class Builder:
                              group_keys=[self._alloc() for _ in fil])
 
     def _limit(self, it, key):
-        """limit and not_null: both live in the visualization's one metric limit."""
-        N, lim = self.names, it.get('limit')
-        nn = [(N.metric(m), m) for m in it.get('not_null') or []]
+        """limit and not_null: for metrics both live in the visualization's one metric limit; attributes go in its filter."""
+        N, lim, nn, attrs = self.names, it.get('limit'), [], []
+        for name in it.get('not_null') or []:
+            uid, kind = N.resolve(name)
+            name = name.split(':', 1)[1] if name.startswith(('metric:', 'attribute:')) else name
+            if kind == 4:
+                nn.append((uid, name))
+                continue
+            forms = N.attributes[name].get('forms') or []
+            f = text_form(N.attributes[name]) or (forms[0] if forms else None)
+            if not f:
+                raise ValueError(f'not_null: the dataset lists no form for {name!r}')
+            attrs.append((uid, name, f['id'], f['name'], f.get('baseFormType') == 'text'))
+        if attrs:
+            self.s.attributes_not_null(key, attrs)
         if lim:
             self.s.metric_limit(key, N.metric(lim['metric']), lim['metric'], lim.get('op', '<='), lim['value'], not_null=nn)
         elif nn:
@@ -560,6 +591,9 @@ class Builder:
                            fill=it.get('fill', '#8AC3FF'), stroke=it.get('stroke', it.get('fill', '#35383A')),
                            stroke_width=it.get('stroke_width', 0 if 'stroke' not in it else 1),
                            opacity=it.get('opacity'), dash=it.get('dash'))
+        if it.get('hide_when') or it.get('show_when'):
+            metric, rules = condition_rules(it)
+            s.hide_field_when(key, node, self.ds_id, self.names.metric(metric), metric, rules)
 
     # ---- check the saved dashboard ----
     def verify(self):

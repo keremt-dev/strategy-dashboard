@@ -245,6 +245,22 @@ class Connection:
     def cube(self, dataset_id):
         return self.api('GET', f'/v2/cubes/{dataset_id}')
 
+    def top_elements(self, dataset_id, attr_id, form_id, metric_id, n, ascending=False):
+        """The n elements of an attribute (their text in one form) with the highest (or lowest) metric in a cube, now."""
+        body = {'requestedObjects': {'attributes': [{'id': attr_id, 'forms': [{'id': form_id}]}],
+                                     'metrics': [{'id': metric_id}]}}
+        r = self.api('POST', f'/v2/cubes/{dataset_id}/instances?limit=1000', body)
+        out, offset = [], 0
+        while True:
+            unit = r['definition']['grid']['rows'][0]
+            rows, raw = r['data']['headers']['rows'], r['data']['metricValues']['raw']
+            out += [(v[0], unit['elements'][h[0]]['formValues'][0]) for h, v in zip(rows, raw) if v[0] is not None]
+            offset += len(rows)
+            if not rows or offset >= r['data']['paging']['total']:
+                break
+            r = self.api('GET', f'/v2/cubes/{dataset_id}/instances/{r["instanceId"]}?offset={offset}&limit=1000')
+        return [e for _, e in sorted((x for x in out if x[1]), key=lambda x: x[0], reverse=not ascending)[:n]]
+
     def search(self, name, object_type=None):
         """Find objects by exact name (type 3 = report/cube, 55 = dashboard; None = any). Returns the result list."""
         q = f'/searches/results?name={requests.utils.quote(name)}&pattern=2&getAncestors=false&limit=50'

@@ -32,7 +32,8 @@ When you rebuild a dashboard from an image:
 | [bubble-catalog.md](bubble-catalog.md) | Bubble and scatter charts: two metric axes, Break By, optional Size By | `insertBubble` |
 | [heatmap-catalog.md](heatmap-catalog.md) | Heat Map: nested rectangles sized by one metric and colored by another, percentile color bands | `insertHeatmap` |
 | [sankey-catalog.md](sankey-catalog.md) | Sankey Diagram: flows between two or more attribute levels | `insertSankey` |
-| [interaction-catalog.md](interaction-catalog.md) | A click on one visualization filters others; grid totals and column widths; not-null filter; "no data" text | `vis_as_filter`, `grid_totals`, `grid_column_widths` (Python only) |
+| [interaction-catalog.md](interaction-catalog.md) | A click on one visualization filters others; grid totals and column widths; not-null filter; "no data" text; showing a text, image or shape on a metric condition | `vis_as_filter`, `grid_totals`, `grid_column_widths`, `hide_field_when` (Python only) |
+| [others-catalog.md](others-catalog.md) | Top N with an "Others" bar (fixed members) or an "others" total that follows filters | `create_derived_attribute` (Python only) |
 | [gantt-catalog.md](gantt-catalog.md) | Gantt chart: several bars per row, hour or day scale, colors by status | `insert_gantt` (Python only) |
 | [map-catalog.md](map-catalog.md) | Mapbox map: bubbles, markers or areas, lat/long forms, size and color by, value thresholds; plus area-chart small multiples | `insertMapbox`, `metricThresholds` |
 | [correlation-catalog.md](correlation-catalog.md) | Scatter plot, combo (bar plus line on two axes), bubble, matrix bar | `insertChart`, `chartFormat` |

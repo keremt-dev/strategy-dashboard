@@ -233,7 +233,8 @@ def check_targets(w, it, page_items):
         if it.get('type') not in TARGET_SOURCES:
             p.append(f'{w}: {k} only works on {", ".join(TARGET_SOURCES)} items')
         if not (isinstance(ids, list) and ids and all(isinstance(t, str) for t in ids)):
-            p.append(f'{w}: {k} must be a list of item ids{' or "page"' if k == 'filter_targets' else ''}')
+            p.append(f'{w}: {k} must be a list of item ids'
+                     + (' or "page"' if k == 'filter_targets' else ''))
             continue
         for t in ids:
             if t == it.get('id'):
@@ -248,6 +249,66 @@ def check_targets(w, it, page_items):
     return p
 
 
+def text_form(attr):
+    """The text form of an attribute that a group reads: its DESC form, else its first text form. None if it has none."""
+    forms = [f for f in attr.get('forms') or [] if f.get('baseFormType') == 'text']
+    return next((f for f in forms if f.get('baseFormCategory') == 'DESC'), forms[0] if forms else None)
+
+
+def check_groups(groups):
+    """groups: attributes that keep some elements and put all the others together (reference/others-catalog.md)."""
+    if groups is None:
+        return []
+    if not isinstance(groups, list):
+        return ['spec: groups must be a list of {"name", "attribute", "keep", "others"}']
+    p = []
+    for i, g in enumerate(groups):
+        w = f'spec: groups[{i}]'
+        if not isinstance(g, dict) or not all(isinstance(g.get(k), str) and g[k] for k in ('name', 'attribute', 'others')) \
+                or set(g) - {'name', 'attribute', 'keep', 'others'}:
+            p.append(f'{w} needs "name", "attribute", "keep" and "others"')
+            continue
+        if re.search(r'["\[\]]', g['name']) or '"' in g['others']:
+            p.append(f'{w}: name and others must not contain quotes, and name no brackets')
+        k = g.get('keep')
+        if isinstance(k, dict):
+            if type(k.get('top')) is not int or k['top'] < 1 or not isinstance(k.get('by'), str) \
+                    or set(k) - {'top', 'by', 'ascending'}:
+                p.append(f'{w}: keep must be {{"top": <n>, "by": "<metric>"}} (and an optional "ascending")')
+        elif not (isinstance(k, list) and k and all(isinstance(e, str) and e and '"' not in e for e in k)):
+            p.append(f'{w}: keep must be {{"top", "by"}} or a list of element texts without quotes')
+    return p
+
+
+CONDITIONS = ('hide_when', 'show_when')
+NOT_OP = {'=': '!=', '!=': '=', '>': '<=', '<=': '>', '<': '>=', '>=': '<'}
+
+
+def condition_rules(it):
+    """hide_when / show_when as the rules that hide the item. An item with show_when is also hidden while the metric is
+    empty."""
+    if it.get('show_when'):
+        c = it['show_when']
+        return c['metric'], [(NOT_OP[c['op']], c['value']), ('null', None)]
+    c = it['hide_when']
+    return c['metric'], [(c['op'], c['value'])]
+
+
+def check_condition(w, it):
+    used = [k for k in CONDITIONS if it.get(k) is not None]
+    if not used:
+        return []
+    if it.get('type') not in FIELD_TYPES:
+        return [f'{w}: {used[0]} only works on {", ".join(sorted(FIELD_TYPES))} items (Library takes no metric condition on '
+                f'a visualization)']
+    if len(used) > 1:
+        return [f'{w}: use hide_when or show_when, not both']
+    c = it[used[0]]
+    if not (isinstance(c, dict) and isinstance(c.get('metric'), str) and c.get('op') in QUAL_OPS and _num(c.get('value'))):
+        return [f'{w}: {used[0]} must be {{"metric", "op", "value": <number>}} with op one of {" ".join(QUAL_OPS)}']
+    return []
+
+
 def check_not_null(w, it):
     nn = it.get('not_null')
     if nn is None:
@@ -255,7 +316,7 @@ def check_not_null(w, it):
     if it.get('type') not in ('chart', 'line', 'bubble', 'grid'):
         return [f'{w}: not_null only works on chart, line, bubble and grid items']
     if not (isinstance(nn, list) and nn and all(isinstance(m, str) for m in nn)):
-        return [f'{w}: not_null must be a list of metric names']
+        return [f'{w}: not_null must be a list of metric or attribute names']
     return []
 
 
@@ -590,6 +651,7 @@ def check_structure(spec):
             p.append(f'spec: derived_metrics[{i}] needs "name" and "formula" (and an optional "format")')
         elif '"' in dm['name'] or '[' in dm['name']:
             p.append(f'spec: derived_metrics[{i}] name must not contain quotes or brackets')
+    p += check_groups(spec.get('groups'))
     p += check_filters(spec)
     page_ids = [pg.get('id') for pg in pages]
     ids = {}
@@ -639,7 +701,7 @@ def check_structure(spec):
             if it.get('keep_only') is not None:
                 p += check_keep_only(w, it['keep_only']) if typ in ('chart', 'line', 'bubble') \
                     else [f'{w}: keep_only only works on chart, line and bubble items']
-            p += check_targets(w, it, its) + check_not_null(w, it)
+            p += check_targets(w, it, its) + check_not_null(w, it) + check_condition(w, it)
             if typ == 'map':
                 p += check_map(w, it)
             if typ == 'iconic_kpi':
@@ -786,6 +848,23 @@ def check_data(spec, names):
         except KeyError as e:
             p.append(f'{where}: {e.args[0]}')
 
+    for g in spec.get('groups') or []:
+        w, n = f'group {g["name"]!r}', len(p)
+        need(w, g['attribute'], 'attribute')
+        if len(p) == n:
+            a = names.attributes[g['attribute']]
+            if a['id'] is None:
+                p.append(f'{w}: {g["attribute"]!r} is a group itself')
+            elif a.get('forms') and not text_form(a):
+                p.append(f'{w}: {g["attribute"]!r} has no text form, and a group can only read text')
+        if isinstance(g['keep'], dict):
+            need(w, g['keep']['by'], 'metric')
+            if (names.metrics.get(g['keep']['by']) or {}).get('id', '') is None:
+                p.append(f'{w}: keep by {g["keep"]["by"]!r} is a derived metric; use a metric of the dataset')
+        if g['name'] in names.attributes or g['name'] in names.metrics:
+            p.append(f'{w}: the dataset already has an attribute or metric with that name')
+        names.attributes[g['name']] = {'name': g['name'], 'id': None}
+
     for _pg, it in items(spec):
         w, typ = f'item {it.get("id")!r}', it.get('type')
         texts = [it.get('text')] if typ == 'text' else [r.get('text') for r in it.get('runs') or []] \
@@ -825,7 +904,10 @@ def check_data(spec, names):
                 for v in _as_list(it.get(k)):
                     need(f'{w} {k}', v, kind)
         for m in it.get('not_null') or []:
-            need(f'{w} not_null', m, 'metric')
+            need(f'{w} not_null', m)
+        for k in CONDITIONS:
+            if it.get(k):
+                need(f'{w} {k}', it[k]['metric'], 'metric')
         for a in it.get('keep_only') or {}:
             need(f'{w} keep_only', a, 'attribute')
         if typ == 'grid':
