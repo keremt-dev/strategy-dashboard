@@ -58,6 +58,10 @@ def metric_qual_expr(metric_id, metric_name, op, value):
             f'n="{esc_attr(metric_name)}"></m><cs><c v="{js_num(value)}" dtp="5"></c></cs></nd></nds></nd></exp>')
 
 
+def metric_not_null_node(metric_id, metric_name):
+    return f'<nd et="10" fn="55" fnt="1"><m did="{metric_id}" t="4" n="{esc_attr(metric_name)}"></m></nd>'
+
+
 def new_object_id(response_text, name):
     """Id of a just-created derived object, from the edit response (the server may append " 1" to the name)."""
     esc = re.sub(r'[.*+?^${}()|[\]\\/]', lambda m: '\\\\?\\/' if m.group(0) == '/' else '\\' + m.group(0), name)
@@ -497,11 +501,20 @@ class Session:
             'thresholdType': 1 if basis == 'percent' else 7, 'basedOnId': metric_id, 'did': metric_id,
             'objType': 4}]}], [viz_key])
 
-    def metric_limit(self, viz_key, metric_id, metric_name, op, value):
-        """Show only rows whose metric passes op value (the grid's metric limit), e.g. a rank metric '<=' 15."""
-        return self.edit([{'act': 'saveViewFilterLimit', 'nodeKey': viz_key,
-                           'limitExp': metric_qual_expr(metric_id, metric_name, op, value), 'limitToRemove': []}],
+    def metric_limit(self, viz_key, metric_id, metric_name, op, value, not_null=()):
+        """Show only rows whose metric passes op value (the grid's metric limit), e.g. a rank metric '<=' 15.
+        not_null: [(metric id, name)] that must also have a value (one limit expression holds them all)."""
+        expr = metric_qual_expr(metric_id, metric_name, op, value)
+        if not_null:
+            expr = expr.replace('<nds>', '<nds>' + ''.join(metric_not_null_node(i, n) for i, n in not_null), 1)
+        return self.edit([{'act': 'saveViewFilterLimit', 'nodeKey': viz_key, 'limitExp': expr, 'limitToRemove': []}],
                          [viz_key])
+
+    def metrics_not_null(self, viz_key, metrics):
+        """Leave out rows where one of these metrics, [(id, name)], is empty (Edit Filter > Is Not Null)."""
+        return self.edit([{'act': 'saveViewFilterLimit', 'nodeKey': viz_key, 'limitToRemove': [], 'limitExp':
+                           '<exp><nd et="14" fn="19"><nds>' + ''.join(metric_not_null_node(i, n) for i, n in metrics)
+                           + '</nds></nd></exp>'}], [viz_key])
 
     def condition_thresholds(self, viz_key, target_metric_id, rules):
         """Thresholds on a metric decided by a condition, often on another metric: rules = [{'metricId', 'metricName',
@@ -590,6 +603,54 @@ class Session:
         return self.edit([{'act': 'keepOnly', 'keyContext': viz_key, 'selectorObjects': [{'keepOnly': True, 'data': [
             [{'tid': attr_id, 'eid': f'h{js_str(v)};{attr_id}', 'fm': '0', 'v': v, 'isDe': False}] for v in values]}]}],
             [viz_key, self.node])
+
+    # ---- interactions, grid totals and widths (reference/interaction-catalog.md) ----
+    def vis_as_filter(self, source_key, filter_keys=(), highlight_keys=(), control_key=None, group_keys=()):
+        """Select Target Visualizations: a click on the source filters or highlights the targets. The source of a Grid
+        (Modern) is its inner grid key; as a target it is the stitched key. A filter needs control_key and one group_keys
+        entry per filtered target, all new W keys."""
+        fil, hi = list(filter_keys), list(highlight_keys)
+        if fil and (not control_key or len(group_keys) != len(fil)):
+            raise ValueError('a filter needs control_key and one group key per filtered target')
+        act = {'act': 'setVisAsFilter', 'sourceKey': source_key, 'targetKeys': hi + fil,
+               **({'controlKey': control_key} if fil else {}), 'CGBKeys': [[k, True] for k in group_keys] if fil else [],
+               'showAll': True, 'fos': bool(fil), 'fosKeys': fil}
+        return self.edit([act], [source_key, *hi, *fil])
+
+    def grid_totals(self, grid_key, attr_ids, position='bottom', sort=None):
+        """Total rows for these row attributes: the first one gives the grand total, the others subtotals.
+        sort: (metric id, ascending) of the grid's sort, which moving the totals would otherwise drop."""
+        sorts = [[{'key': f'4!{sort[0]}!!!!1', 'metricSortKey': '2', 'isAsc': sort[1]}], []] if sort else []
+        return self.edit([{'act': 'updateTemplate', 'keyContext': grid_key, 'actions': [
+            *({'act': 'showTotals', 'unitId': a, 'unitType': 12, 'subtotalType': [-10], 'clearSubtotalType': []}
+              for a in attr_ids),
+            {'act': 'moveSubTotal', 'nodeKey': grid_key, 'sorts': sorts,
+             'subTotalsPos': [3, 0] if position == 'bottom' else [2, 0, 0], 'stt': -1, 'axis': 1}]}], [grid_key])
+
+    def grid_column_widths(self, stitched_key, grid_key, attributes=None, metrics=None):
+        """Column widths of a Grid (Modern), {unit id: percent of the grid's width}."""
+        info, maps, inner = {}, [], {}
+        for units, typ, to in ((attributes, 12, info), (metrics, 4, inner)):
+            for i, (uid, pct) in enumerate((units or {}).items()):
+                k = f'oi-{typ:02d}{i:02d}{uid[4:]}'
+                to[k] = {'width': pct, 'isResizedColumn': True}
+                maps.append({'key': k, 'value': uid, 'type': typ})
+        if inner:
+            nk = 'nk-' + self.key32()
+            info[nk] = inner
+            maps.append({'key': nk, 'value': grid_key})
+        v = json.dumps({'shwdgdz': False, 'shwdgrdz': True, 'colInfo': info}, separators=(',', ':')).replace('"', '&quot;')
+        return self.edit([{'act': 'setProperty', 'nodeKey': stitched_key, 'prs': 'Visualization', 'pri': 13, 'v': v},
+                          {'act': 'setGridPropsRMs', 'nodeKey': stitched_key, 'rfMaps': maps}], [stitched_key])
+
+    def no_data_message(self, text, root='K3'):
+        """Dashboard Properties > No Data Returned: the text every visualization without data shows."""
+        return self.edit([
+            {'act': 'editField', 'treeType': 1, 'fieldType': 3, 'fieldName': 'noDataReturnText 1', 'nodeKey': root,
+             'fieldValue': text, 'specialFieldType': 2},
+            {'act': 'format', 'format': {'FormattingFont': {'Bold': 0, 'Italic': 0, 'Underline': 0, 'Size': 8,
+                                                            'Name': 'Open Sans', 'Color': 8882055}},
+             'nodeKey': root, 'specialFieldType': 2, 'formatType': 1, 'unitType': 106, 'keyContext': root}], [self.node])
 
     # ---- Map (Mapbox; reference/map-catalog.md) ----
     def insert_mapbox(self, new_key, layout, page_key='K53', proto_key='K51'):
