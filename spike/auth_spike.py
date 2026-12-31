@@ -31,7 +31,7 @@ def load_env():
     env = {}
     p = ROOT / '.env'
     if p.exists():
-        for line in p.read_text().splitlines():
+        for line in p.read_text(encoding='utf-8').splitlines():
             line = line.strip()
             if line and not line.startswith('#') and '=' in line:
                 k, v = line.split('=', 1)

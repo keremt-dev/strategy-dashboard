@@ -16,7 +16,7 @@ def one(**fields):
 
 class ChartLook(unittest.TestCase):
     def test_example_is_valid(self):
-        self.assertEqual(check_structure(json.loads((ROOT / 'examples/pie-catalog-test.json').read_text())), [])
+        self.assertEqual(check_structure(json.loads((ROOT / 'examples/pie-catalog-test.json').read_text(encoding='utf-8'))), [])
 
     def test_source_chart_v3(self):
         self.assertEqual(chart_look({'position': 'left', 'align': 'bottom', 'shape': 'roundedRectangle', 'title': True},

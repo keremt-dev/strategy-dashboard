@@ -11,7 +11,7 @@ from pathlib import Path
 
 from sdc.util import date_preset
 
-CASES = json.loads((Path(__file__).parent / 'fixtures' / 'date_presets.json').read_text())
+CASES = json.loads((Path(__file__).parent / 'fixtures' / 'date_presets.json').read_text(encoding='utf-8'))
 
 
 class DatePreset(unittest.TestCase):

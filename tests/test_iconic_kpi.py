@@ -16,7 +16,7 @@ def one(**fields):
 
 class IconicKpi(unittest.TestCase):
     def test_example_is_valid(self):
-        self.assertEqual(check_structure(json.loads((ROOT / 'examples/iconic-kpi-test.json').read_text())), [])
+        self.assertEqual(check_structure(json.loads((ROOT / 'examples/iconic-kpi-test.json').read_text(encoding='utf-8'))), [])
 
     def test_alone_on_a_page(self):
         # iconic_kpi can take over the page's default visualization, so a page of only Iconic KPIs is fine
@@ -53,7 +53,7 @@ class IconicKpi(unittest.TestCase):
 
 
     def test_strip_example_is_valid(self):
-        self.assertEqual(check_structure(json.loads((ROOT / 'examples/kpi-strip-test.json').read_text())), [])
+        self.assertEqual(check_structure(json.loads((ROOT / 'examples/kpi-strip-test.json').read_text(encoding='utf-8'))), [])
 
     def test_strip_fields(self):
         ok = dict(metric=None, metrics=['M', 'N'], content='name_and_value', card_layout='grid', columns=2,
@@ -75,7 +75,7 @@ class IconicKpi(unittest.TestCase):
 
 
     def test_notes_example_is_valid(self):
-        self.assertEqual(check_structure(json.loads((ROOT / 'examples/kpi-notes-test.json').read_text())), [])
+        self.assertEqual(check_structure(json.loads((ROOT / 'examples/kpi-notes-test.json').read_text(encoding='utf-8'))), [])
 
     def test_tokens(self):
         self.assertEqual(tokens('On Time % {[On Time %]}  with a Target of {[On-Time Target]}'),
@@ -109,7 +109,7 @@ class IconicKpi(unittest.TestCase):
 
 
     def test_imt_example_is_valid(self):
-        self.assertEqual(check_structure(json.loads((ROOT / 'examples/advisor-kpis.json').read_text())), [])
+        self.assertEqual(check_structure(json.loads((ROOT / 'examples/advisor-kpis.json').read_text(encoding='utf-8'))), [])
 
     def test_note_runs_and_alignment(self):
         kpi = {'id': 'k', 'type': 'iconic_kpi', 'metrics': ['A'], 'card_alignment': 'left', 'box': [0, 0, 50, 20],

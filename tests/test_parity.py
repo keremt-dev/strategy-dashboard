@@ -13,9 +13,9 @@ from urllib.parse import urlencode
 from sdc.session import Session
 
 HERE = Path(__file__).parent
-SERVER = (HERE / 'fixtures' / 'server.json').read_text()
-CASES = json.loads((HERE / 'cases.json').read_text())
-GOLDEN = json.loads((HERE / 'golden.json').read_text())
+SERVER = (HERE / 'fixtures' / 'server.json').read_text(encoding='utf-8')
+CASES = json.loads((HERE / 'cases.json').read_text(encoding='utf-8'))
+GOLDEN = json.loads((HERE / 'golden.json').read_text(encoding='utf-8'))
 NOW = 1763800000000
 
 

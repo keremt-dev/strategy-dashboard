@@ -68,7 +68,7 @@ def cmd_profile(args):
                 'metrics': [{'name': m['name'], 'id': m['id']} for m in ao.get('metrics', [])]}
     out = json.dumps(prof, indent=1)
     if args.output:
-        Path(args.output).write_text(out + '\n')
+        Path(args.output).write_text(out + '\n', encoding='utf-8')
         print(f'{len(prof["attributes"])} attributes, {len(prof["metrics"])} metrics -> {args.output}')
     else:
         print(out)
@@ -77,7 +77,7 @@ def cmd_profile(args):
 def _load(path):
     """Load a spec. A spec's "project_id" overrides SDC_PROJECT_ID for this run."""
     import os
-    spec = json.loads(Path(path).read_text())
+    spec = json.loads(Path(path).read_text(encoding='utf-8'))
     if spec.get('project_id'):
         os.environ['SDC_PROJECT_ID'] = spec['project_id']
     return spec
