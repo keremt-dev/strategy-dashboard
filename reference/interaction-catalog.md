@@ -10,8 +10,8 @@ Menu: **Select Target Visualizations**. A click on the source then filters its t
 {"id": "bars", "type": "chart", "...": "...", "filter_targets": ["trend", "total"], "highlight_targets": ["regions"]}
 ```
 
-`"filter_targets": "page"` takes every other item on the page that can be a target: `kpi_card`, `chart`, `line`, `grid` and
-`bubble`, except those in `highlight_targets`.
+`"filter_targets": "page"` takes every other item on the page that can be a target: `kpi_card`, `iconic_kpi`, `chart`,
+`line`, `grid` and `bubble`, except those in `highlight_targets`.
 
 The editor sends one action:
 

@@ -134,6 +134,12 @@ class Sent(unittest.TestCase):
         self.assertEqual(a['fosKeys'], [b.keys['k']['key']])     # not itself, the highlighted one, a gantt or a text
         self.assertEqual(a['targetKeys'], [b.keys['c']['key'], b.keys['k']['key']])
 
+    def test_iconic_kpi_target(self):
+        icon = {'id': 'i', 'type': 'iconic_kpi', 'metric': 'Face Amount', 'box': [0, 0, 5, 5]}
+        conn, b, _ = build(spec({**BAR, 'filter_targets': 'page'}, icon))
+        a, = [a for a in acts(conn) if a['act'] == 'setVisAsFilter']
+        self.assertEqual(a['fosKeys'], [b.keys['k']['key'], b.keys['i']['key']])
+
     def test_target_checks(self):
         self.bad = lambda item, text: self.assertIn(text, ' '.join(check_structure(spec(item))))
         self.bad({**BAR, 'filter_targets': ['b']}, 'itself')
