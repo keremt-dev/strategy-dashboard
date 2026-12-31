@@ -8997,5 +8997,434 @@
   "result": {
    "error": "Unknown operator ~"
   }
+ },
+ "insert_bubble": {
+  "calls": [
+   {
+    "edit": {
+     "actions": [
+      {
+       "act": "copyUnit",
+       "unitKey": "K51",
+       "unitType": 521,
+       "newKey": "W70",
+       "toKey": "K53"
+      },
+      {
+       "act": "format",
+       "unitKey": "K53",
+       "unitType": 9,
+       "formatType": 1,
+       "format": {
+        "FormattingSize": {
+         "LayoutXML": {
+          "t": "b",
+          "o": "h",
+          "children": [
+           {
+            "t": "c",
+            "k": "K52",
+            "l": 50
+           },
+           {
+            "t": "c",
+            "k": "W70",
+            "l": 50
+           }
+          ]
+         }
+        }
+       },
+       "isJson": true
+      },
+      {
+       "act": "updateTemplate",
+       "keyContext": "W70",
+       "actions": [
+        {
+         "act": "createDefaultDropZones",
+         "nodeKey": "W70",
+         "treeType": 1,
+         "datasetType": 3,
+         "widgetType": 1
+        }
+       ]
+      },
+      {
+       "act": "format",
+       "unitKey": "W70",
+       "unitType": 521,
+       "formatType": 1,
+       "format": {
+        "Visualization": {
+         "VisualizationsEnabled": -1,
+         "ViewMode": 51,
+         "SelectedVisualization": "GraphMatrixVisualizationStyle",
+         "VisualizationList": "GraphMatrixVisualizationStyle",
+         "IPhoneVisualization": "",
+         "IPadVisualization": "IPadGraphMatrix2Style",
+         "APhoneVisualization": "",
+         "ATabletVisualization": "",
+         "ReturnBinaryResult": false
+        },
+        "FormattingWidget": {
+         "ClassName": "com.microstrategy.flex.viewer.GraphMatrixViewer",
+         "Enable": 1,
+         "WidgetProps": "<props ><widgetProps ><fmt ><visStyle value=\"GraphMatrixVisualizationStyle\" ></visStyle><Shape value=\"Circle\" ></Shape><Subtype value=\"Automatic\" ></Subtype><visType value=\"21\" ></visType><userVisType value=\"21\" ></userVisType></fmt></widgetProps></props>"
+        }
+       }
+      },
+      {
+       "act": "format",
+       "unitKey": "W70",
+       "unitType": 521,
+       "formatType": 1,
+       "format": {
+        "FormattingIncrementalFetch": {
+         "EnableIFOnGrid": 0
+        }
+       }
+      },
+      {
+       "act": "changeGridDisplayMode",
+       "nodeKey": "W70",
+       "displayMode": 2
+      }
+     ],
+     "nodes": [
+      "W70"
+     ],
+     "rwb": "BS0"
+    }
+   },
+   {
+    "edit": {
+     "actions": [
+      {
+       "act": "updateTemplate",
+       "keyContext": "W70",
+       "actions": [
+        {
+         "ax": 0,
+         "act": "addDropZoneUnit",
+         "zoneId": 3,
+         "datasetId": "DS",
+         "unitId": "M1",
+         "unitType": 4,
+         "unitPos": 0
+        },
+        {
+         "ax": 0,
+         "act": "addDropZoneUnit",
+         "zoneId": 4,
+         "datasetId": "DS",
+         "unitId": "M2",
+         "unitType": 4,
+         "unitPos": 0
+        },
+        {
+         "ax": 0,
+         "act": "addDropZoneUnit",
+         "zoneId": 5,
+         "datasetId": "DS",
+         "unitId": "A1",
+         "unitType": 12,
+         "unitPos": 1
+        },
+        {
+         "ax": 0,
+         "act": "addDropZoneUnit",
+         "zoneId": 5,
+         "datasetId": "DS",
+         "unitId": "A2",
+         "unitType": 12,
+         "unitPos": 2
+        },
+        {
+         "ax": 0,
+         "act": "addDropZoneUnit",
+         "zoneId": 7,
+         "datasetId": "DS",
+         "unitId": "A1",
+         "unitType": 12,
+         "unitPos": 0
+        },
+        {
+         "ax": 0,
+         "act": "addDropZoneUnit",
+         "zoneId": 8,
+         "datasetId": "DS",
+         "unitId": "M3",
+         "unitType": 4,
+         "unitPos": 0
+        },
+        {
+         "ax": 0,
+         "act": "addDropZoneUnit",
+         "zoneId": 9,
+         "datasetId": "DS",
+         "unitId": "M4",
+         "unitType": 4,
+         "unitPos": 1
+        }
+       ]
+      },
+      {
+       "act": "editNode",
+       "nodeKey": "W70",
+       "datasetId": "DS"
+      }
+     ],
+     "nodes": [
+      "W70",
+      "K46"
+     ],
+     "rwb": "BS1"
+    }
+   },
+   {
+    "edit": {
+     "actions": [
+      {
+       "act": "format",
+       "unitKey": "W70",
+       "unitType": 521,
+       "formatType": 1,
+       "format": {
+        "FormattingWidget": {
+         "ClassName": "com.microstrategy.flex.viewer.GraphMatrixViewer",
+         "Enable": 1,
+         "WidgetProps": "<props><widgetProps><fmt><visStyle value=\"GraphMatrixVisualizationStyle\"></visStyle><Shape value=\"Circle\"></Shape><Subtype value=\"Automatic\"></Subtype><visType value=\"21\"></visType><userVisType value=\"21\"></userVisType><LegendVisibleness value=\"Show\"></LegendVisibleness><DataLabel value=\"Hide\"></DataLabel></fmt></widgetProps></props>"
+        }
+       }
+      }
+     ],
+     "nodes": [
+      "W70"
+     ],
+     "rwb": "BS1"
+    }
+   }
+  ],
+  "result": null
+ },
+ "insert_bubble_color": {
+  "calls": [
+   {
+    "edit": {
+     "actions": [
+      {
+       "act": "copyUnit",
+       "unitKey": "K51",
+       "unitType": 521,
+       "newKey": "W70",
+       "toKey": "K53"
+      },
+      {
+       "act": "format",
+       "unitKey": "K53",
+       "unitType": 9,
+       "formatType": 1,
+       "format": {
+        "FormattingSize": {
+         "LayoutXML": {
+          "t": "b",
+          "o": "h",
+          "children": [
+           {
+            "t": "c",
+            "k": "K52",
+            "l": 50
+           },
+           {
+            "t": "c",
+            "k": "W70",
+            "l": 50
+           }
+          ]
+         }
+        }
+       },
+       "isJson": true
+      },
+      {
+       "act": "updateTemplate",
+       "keyContext": "W70",
+       "actions": [
+        {
+         "act": "createDefaultDropZones",
+         "nodeKey": "W70",
+         "treeType": 1,
+         "datasetType": 3,
+         "widgetType": 1
+        }
+       ]
+      },
+      {
+       "act": "format",
+       "unitKey": "W70",
+       "unitType": 521,
+       "formatType": 1,
+       "format": {
+        "Visualization": {
+         "VisualizationsEnabled": -1,
+         "ViewMode": 51,
+         "SelectedVisualization": "GraphMatrixVisualizationStyle",
+         "VisualizationList": "GraphMatrixVisualizationStyle",
+         "IPhoneVisualization": "",
+         "IPadVisualization": "IPadGraphMatrix2Style",
+         "APhoneVisualization": "",
+         "ATabletVisualization": "",
+         "ReturnBinaryResult": false
+        },
+        "FormattingWidget": {
+         "ClassName": "com.microstrategy.flex.viewer.GraphMatrixViewer",
+         "Enable": 1,
+         "WidgetProps": "<props ><widgetProps ><fmt ><visStyle value=\"GraphMatrixVisualizationStyle\" ></visStyle><Shape value=\"Circle\" ></Shape><Subtype value=\"Automatic\" ></Subtype><visType value=\"21\" ></visType><userVisType value=\"21\" ></userVisType></fmt></widgetProps></props>"
+        }
+       }
+      },
+      {
+       "act": "format",
+       "unitKey": "W70",
+       "unitType": 521,
+       "formatType": 1,
+       "format": {
+        "FormattingIncrementalFetch": {
+         "EnableIFOnGrid": 0
+        }
+       }
+      },
+      {
+       "act": "changeGridDisplayMode",
+       "nodeKey": "W70",
+       "displayMode": 2
+      }
+     ],
+     "nodes": [
+      "W70"
+     ],
+     "rwb": "BS0"
+    }
+   },
+   {
+    "edit": {
+     "actions": [
+      {
+       "act": "updateTemplate",
+       "keyContext": "W70",
+       "actions": [
+        {
+         "ax": 0,
+         "act": "addDropZoneUnit",
+         "zoneId": 3,
+         "datasetId": "DS",
+         "unitId": "M1",
+         "unitType": 4,
+         "unitPos": 0
+        },
+        {
+         "ax": 0,
+         "act": "addDropZoneUnit",
+         "zoneId": 4,
+         "datasetId": "DS",
+         "unitId": "M2",
+         "unitType": 4,
+         "unitPos": 0
+        },
+        {
+         "ax": 0,
+         "act": "addDropZoneUnit",
+         "zoneId": 7,
+         "datasetId": "DS",
+         "unitId": "A1",
+         "unitType": 12,
+         "unitPos": 0
+        }
+       ]
+      },
+      {
+       "act": "editNode",
+       "nodeKey": "W70",
+       "datasetId": "DS"
+      }
+     ],
+     "nodes": [
+      "W70",
+      "K46"
+     ],
+     "rwb": "BS1"
+    }
+   },
+   {
+    "edit": {
+     "actions": [
+      {
+       "act": "format",
+       "unitKey": "W70",
+       "unitType": 521,
+       "formatType": 1,
+       "format": {
+        "FormattingWidget": {
+         "ClassName": "com.microstrategy.flex.viewer.GraphMatrixViewer",
+         "Enable": 1,
+         "WidgetProps": "<props><widgetProps><fmt><visStyle value=\"GraphMatrixVisualizationStyle\"></visStyle><Shape value=\"Circle\"></Shape><Subtype value=\"Automatic\"></Subtype><visType value=\"21\"></visType><userVisType value=\"21\"></userVisType><LegendVisibleness value=\"Show\"></LegendVisibleness><DataLabel value=\"Show only text\"></DataLabel></fmt></widgetProps></props>"
+        }
+       }
+      }
+     ],
+     "nodes": [
+      "W70"
+     ],
+     "rwb": "BS1"
+    }
+   }
+  ],
+  "result": null
+ },
+ "keep_only": {
+  "calls": [
+   {
+    "edit": {
+     "actions": [
+      {
+       "act": "keepOnly",
+       "keyContext": "W70",
+       "selectorObjects": [
+        {
+         "keepOnly": true,
+         "data": [
+          [
+           {
+            "tid": "A1",
+            "eid": "hEast;A1",
+            "fm": "0",
+            "v": "East",
+            "isDe": false
+           }
+          ],
+          [
+           {
+            "tid": "A1",
+            "eid": "hIşıklı;A1",
+            "fm": "0",
+            "v": "Işıklı",
+            "isDe": false
+           }
+          ]
+         ]
+        }
+       ]
+      }
+     ],
+     "nodes": [
+      "W70",
+      "K46"
+     ],
+     "rwb": "BS0"
+    }
+   }
+  ],
+  "result": null
  }
 }

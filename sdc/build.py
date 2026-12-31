@@ -156,9 +156,22 @@ class Builder:
                                                          hover_highlight=sp.get('hover_highlight', False)))
         self.dashboard_id = saved['id']
         report = self.verify() if verify else []
+        if sp.get('add_to_library'):
+            self._phase('add to library')
+            report.append(self._add_to_library())
         self.timings.append(('done', time.time()))
         return {'id': self.dashboard_id, 'name': sp['name'], 'seconds': round(time.time() - t0, 1),
                 'edits': s.edits, 'calls': self.conn.calls, 'report': report, 'timings': self._timing_table()}
+
+    def _add_to_library(self):
+        """Show the saved dashboard on the signed-in user's own Library home page. The dashboard is already saved, so a
+        failure here is a MISS in the report, not a failed build."""
+        try:
+            me = self.conn.api('GET', '/sessions/userInfo')['id']
+            self.conn.api('POST', '/library', {'id': self.dashboard_id, 'recipients': [{'id': me}]})
+            return 'add to library', '-', True, 'on your Library home page'
+        except (StrategyError, KeyError, TypeError) as e:
+            return 'add to library', '-', False, f'saved, but not added: {str(e)[:140]}'
 
     def _timing_table(self):
         return [(self.timings[i][0], round(self.timings[i + 1][1] - self.timings[i][1], 1))
@@ -187,7 +200,7 @@ class Builder:
                 self.keys[it['id']] = {'key': key, 'page': pk, 'type': typ}
                 viz_keys.append(key)
                 self._step(f'item {it["id"]}', lambda: self._viz(it, key, pk, None))
-            elif typ in REUSABLE or typ in ('donut', 'map'):
+            elif typ in REUSABLE or typ in ('donut', 'map', 'gantt', 'bubble'):
                 key = self._alloc()
                 self.keys[it['id']] = {'key': key, 'page': pk, 'type': typ}
                 viz_keys.append(key)
@@ -282,7 +295,16 @@ class Builder:
             else:
                 s.insert_chart(key, vis, layout, pk)
             zones = dict(it['zones'])
+            th = (it.get('thresholds') or [None])[0]
+            if th:   # bars take a metric's bands only when that metric is on Color By (reference/deviation-catalog.md)
+                zones['colorBy'] = f'metric:{th["on"]}'
             fields = self._zone_fields(zones)
+            lines, right = ({N.metric(m) for m in _as_list(it.get(k))} for k in ('lines', 'right_axis'))
+            if lines or right:   # dual-axis combo (reference/correlation-catalog.md)
+                for f in fields:
+                    if f['zoneId'] == ZONE['yAxis'] and f['unitId'] in right:
+                        f['ax'] = 1
+                fields += [{'zoneId': ZONE[z], 'unitId': METRIC_NAMES, 'unitType': 4} for z in ('rows', 'colorBy')]
             # 2+ metrics side by side (clustered bars) or stacked in one area (not one pane each; reference/map-catalog.md):
             # Metric Names on both Color By and Break By.
             if it['vis'] in ('clusteredBar', 'clusteredHbar') or (
@@ -297,9 +319,15 @@ class Builder:
                 fields.append({'zoneId': ZONE['colorBy'], 'unitId': METRIC_NAMES, 'unitType': 4})
             s.fill_zones(key, ds, fields)
             props = {**chart_look(it.get('legend'), it.get('data_labels'), it.get('leader_lines'), it.get('marker_size')),
+                     **({'metricShapes': '{' + ','.join(f"'@pLd{m}':2" for m in sorted(lines)) + '}'} if lines else {}),
                      **(it.get('props') or {})}
             if props:
                 s.chart_format(key, vis, props)
+            if th:
+                s.metric_thresholds(key, N.metric(th['on']), th['bands'], th.get('basis', 'value'))
+            if it.get('limit'):
+                lim = it['limit']
+                s.metric_limit(key, N.metric(lim['metric']), lim['metric'], lim.get('op', '<='), lim['value'])
             if it.get('series_color'):
                 metric_id = next(f['unitId'] for f in fields if f['unitType'] == 4 and f['unitId'] != METRIC_NAMES)
                 s.metric_colors({metric_id: it['series_color']}, key)
@@ -338,12 +366,27 @@ class Builder:
                          layer_name=it.get('layer_name', 'Layer 1'), boundary=it.get('boundary', ''),
                          zoom=it.get('zoom'), center=it.get('center'), legend=it.get('legend', True),
                          bands=it.get('bands'), props=it.get('props'))
+        elif typ == 'gantt':   # reference/gantt-catalog.md
+            status = it.get('status')
+            s.insert_gantt(key, layout, ds, N.attribute(it['row']), N.attribute(it['start']), N.attribute(it['end']),
+                           status=N.attribute(status) if status else None, status_name=status, colors=it.get('colors'),
+                           hours=it.get('hours', '0-24'), zoom=it.get('zoom', 'hours'), page_key=pk, props=it.get('props'))
+        elif typ == 'bubble':   # reference/bubble-catalog.md
+            brk = [N.attribute(a) for a in _as_list(it.get('break_by'))]
+            color = N.attribute(it['color_by']) if it.get('color_by') else None
+            if color and brk and color not in brk:   # else Library leaves out the outermost bubbles, with no message
+                brk.append(color)
+            s.insert_bubble(key, layout, ds, N.metric(it['x']), N.metric(it['y']), break_by=brk, color_by=color,
+                            size=N.metric(it['size']) if it.get('size') else None,
+                            tooltip=[N.metric(m) for m in _as_list(it.get('tooltip'))], page_key=pk, props=it.get('props'))
         elif typ == 'donut':
             s.insert_donut(key, layout, ds, N.metric(it['metric']), N.attribute(it['slice']), page_key=pk,
                            color_by=N.attribute(it['color_by']) if it.get('color_by') else None,
                            target=N.metric(it['target']) if it.get('target') else None,
                            break_by=N.attribute(it['break_by']) if it.get('break_by') else None,
                            colors=it.get('colors'), props=it.get('props'))
+        for attr, values in (it.get('keep_only') or {}).items():
+            s.keep_only(key, N.attribute(attr), values)
         self._viz_common(it, key)
 
     def _filters(self, filters):
@@ -516,6 +559,9 @@ class Builder:
                 detail = (f'{len(mv)} row(s), first: {first}' if mv else 'no metric values') if mv is not None \
                     else ('ok' if v else 'empty')
                 ok = k['type'] == 'narrative' or bool(mv)
+                if k['type'] == 'gantt':   # attributes only, so there are no metric values to count
+                    n = len(((data.get('headers') or {}).get('rows')) or [])
+                    ok, detail = bool(n), f'{n} bar(s) in the first page of data' if n else 'no rows'
                 out.append((iid, key, ok, detail))
             except StrategyError as e:
                 out.append((iid, key, False, str(e)[:160]))

@@ -71,3 +71,12 @@ await s.insertBubble({ …, size: M('Annual Income'), props: { allShpFmt: "{'shp
   meaningful.
 - When a design shows equal-size dots on two numeric axes, colored by group with a legend, it's this chart without Size By.
   It isn't the Heat Map or the Sankey.
+
+## Bubbles missing when the color attribute is not on Break By
+
+Seen 2026-12-31 on Library 11.6.1200 with 40 elements. With `break_by: [Vehicle]` and `color_by: Region`, the chart left out the
+largest and the smallest bubbles and ended its axes before them, with no message. REST still returned all 40 rows, so the
+check after a build cannot see it. A fixed `axisRange` and switching off incremental fetch did not help.
+
+With the color attribute on Break By as well, in either order, all 40 were drawn. The Python builder adds it by itself;
+`insertBubble` and `insert_bubble` send what they are given.

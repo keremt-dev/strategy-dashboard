@@ -9,10 +9,10 @@ lists, attributes and metrics looked up separately (a dataset can have both with
 """
 import re
 
-from .constants import (KPI_ALIGN, KPI_CHANGE, KPI_LAYOUT, LEADER_LINE, LEGEND_SHAPES, LEGEND_SLOT, MAP_TYPE, TREND_SHAPES,
+from .constants import (GANTT_ZOOM, KPI_ALIGN, KPI_CHANGE, KPI_LAYOUT, LEADER_LINE, LEGEND_SHAPES, LEGEND_SLOT, MAP_TYPE, TREND_SHAPES,
                         VIS, ZONE)
 
-VIZ_TYPES = {'kpi_card', 'iconic_kpi', 'chart', 'line', 'donut', 'narrative', 'grid', 'map'}   # grid = Grid (Modern), always
+VIZ_TYPES = {'kpi_card', 'iconic_kpi', 'chart', 'line', 'donut', 'narrative', 'grid', 'map', 'gantt', 'bubble'}   # grid = Grid (Modern), always
 FIELD_TYPES = {'text', 'rich_text', 'image', 'shape'}
 REUSABLE = {'kpi_card', 'iconic_kpi', 'chart', 'line'}   # can become a page's default visualization in place
 METRIC_ONLY_ZONES = {'angle', 'sizeBy'}
@@ -159,7 +159,71 @@ def check_iconic_kpi(w, it):
     return p
 
 
+HEX = re.compile(r'#[0-9A-Fa-f]{6}')
 QUAL_OPS = ('=', '!=', '>', '<', '>=', '<=')
+
+
+def check_limit(w, lim):
+    """A metric limit on a grid or a chart: {"metric", "op", "value"}."""
+    if lim is None:
+        return []
+    if not (isinstance(lim, dict) and lim.get('metric') and _num(lim.get('value'))):
+        return [f'{w}: limit must be {{"metric", "op", "value": <number>}}']
+    if lim.get('op', '<=') not in QUAL_OPS:
+        return [f'{w}: limit op must be one of {" ".join(QUAL_OPS)}']
+    return []
+
+
+def check_chart_extras(w, it):
+    """limit, thresholds, keep_only, lines and right_axis on a chart item."""
+    p = check_limit(w, it.get('limit'))
+    zones = it.get('zones') or {}
+    ths = it.get('thresholds') or []
+    if len(ths) > 1:
+        p.append(f'{w}: a chart takes one threshold (it colors by one metric)')
+    for th in ths:
+        if not (isinstance(th, dict) and th.get('on') and isinstance(th.get('bands'), list) and th['bands']
+                and all(isinstance(b, dict) and HEX.fullmatch(str(b.get('color'))) and ('flr' in b or 'ceil' in b)
+                        and all(_num(b[k]) for k in ('flr', 'ceil') if k in b) for b in th['bands'])):
+            p.append(f'{w}: a chart threshold must be {{"on": "<metric>", "bands": [{{"color": "#rrggbb", "flr", "ceil"}}]}}')
+        if th.get('basis', 'value') not in ('value', 'percent'):
+            p.append(f'{w}: threshold basis must be value or percent')
+    if ths and any(zones.get('colorBy') or it.get(k) for k in ('series_color', 'colors', 'metric_colors')):
+        p.append(f'{w}: thresholds put their metric on Color By, so leave out colorBy, series_color, colors and metric_colors')
+    combo = [k for k in ('lines', 'right_axis') if it.get(k)]
+    if combo and it.get('vis') != 'combo':
+        p.append(f'{w}: {" and ".join(combo)} only work with vis "combo"')
+    for k in combo:
+        for m in _as_list(it[k]):
+            if m not in _as_list(zones.get('yAxis')):
+                p.append(f'{w}: {k} has {m!r}, which is not on yAxis')
+    if combo and (zones.get('rows') or zones.get('colorBy')):
+        p.append(f'{w}: a combo with lines or right_axis puts Metric Names on rows and colorBy, so leave those zones out')
+    return p
+
+
+def check_keep_only(w, ko):
+    if ko is None:
+        return []
+    if not (isinstance(ko, dict) and ko and all(isinstance(v, list) and v for v in ko.values())):
+        return [f'{w}: keep_only must be {{"<attribute>": ["<element>", ...]}}']
+    return []
+
+
+def check_gantt(w, it):
+    p = [f'{w}: "{k}" (an attribute) is required' for k in ('row', 'start', 'end') if not it.get(k)]
+    colors = it.get('colors')
+    if colors is not None:
+        if not it.get('status'):
+            p.append(f'{w}: colors follow the "status" attribute, so it needs one')
+        if not (isinstance(colors, dict) and colors and all(HEX.fullmatch(str(c)) for c in colors.values())):
+            p.append(f'{w}: colors must be {{"<status element>": "#rrggbb"}}')
+    m = re.fullmatch(r'(\d{1,2})-(\d{1,2})', str(it.get('hours', '0-24')))
+    if not m or not 0 <= int(m[1]) < int(m[2]) <= 24:
+        p.append(f'{w}: hours must be "from-to" between 0 and 24, e.g. "0-24"')
+    if it.get('zoom', 'hours') not in GANTT_ZOOM:
+        p.append(f'{w}: zoom must be one of {", ".join(GANTT_ZOOM)}')
+    return p
 
 
 def check_grid_extras(w, it):
@@ -175,12 +239,7 @@ def check_grid_extras(w, it):
     srt = it.get('sort')
     if srt is not None and not (isinstance(srt, dict) and srt.get('metric')):
         p.append(f'{w}: sort must be {{"metric", "ascending"}}')
-    lim = it.get('limit')
-    if lim is not None:
-        if not (isinstance(lim, dict) and lim.get('metric') and isinstance(lim.get('value'), (int, float))):
-            p.append(f'{w}: limit must be {{"metric", "op", "value": <number>}}')
-        elif lim.get('op', '<=') not in QUAL_OPS:
-            p.append(f'{w}: limit op must be one of {" ".join(QUAL_OPS)}')
+    p += check_limit(w, it.get('limit'))
     for i, th in enumerate(it.get('thresholds') or []):
         ww = f'{w} thresholds[{i}]'
         if not isinstance(th, dict) or not th.get('on'):
@@ -452,6 +511,8 @@ def check_structure(spec):
         p.append('spec: background must be a color like "#B9D3EE" (every page\'s background)')
     if spec.get('hover_highlight') is not None and not isinstance(spec['hover_highlight'], bool):
         p.append('spec: hover_highlight must be true or false (false, the default, disables it)')
+    if spec.get('add_to_library') is not None and not isinstance(spec['add_to_library'], bool):
+        p.append('spec: add_to_library must be true or false (true shows the dashboard on your own Library home page)')
     dms = spec.get('derived_metrics') or []
     if not isinstance(dms, list):
         p.append('spec: derived_metrics must be a list of {"name", "formula", "format"}')
@@ -502,6 +563,14 @@ def check_structure(spec):
                         p.append(f'{w}: unknown zone {z!r} (zones: {sorted(ZONE)})')
                 if not it.get('zones'):
                     p.append(f'{w}: "zones" is required')
+                p += check_chart_extras(w, it)
+            if typ == 'gantt':
+                p += check_gantt(w, it)
+            if typ == 'bubble' and not (it.get('x') and it.get('y')):
+                p.append(f'{w}: "x" and "y" (metrics) are required')
+            if it.get('keep_only') is not None:
+                p += check_keep_only(w, it['keep_only']) if typ in ('chart', 'line', 'bubble') \
+                    else [f'{w}: keep_only only works on chart, line and bubble items']
             if typ == 'map':
                 p += check_map(w, it)
             if typ == 'iconic_kpi':
@@ -673,6 +742,21 @@ def check_data(spec, names):
                 need(f'{w} sort', it['sort']['metric'], 'metric')
             for m in (it.get('metric_colors') or {}):
                 need(f'{w} metric_colors', m, 'metric')
+            if it.get('limit'):
+                need(f'{w} limit', it['limit']['metric'], 'metric')
+            for th in it.get('thresholds') or []:
+                need(f'{w} thresholds', th['on'], 'metric')
+        elif typ == 'gantt':
+            for k in ('row', 'start', 'end', 'status'):
+                if it.get(k):
+                    need(f'{w} {k}', it[k], 'attribute')
+        elif typ == 'bubble':
+            for k, kind in (('x', 'metric'), ('y', 'metric'), ('size', 'metric'), ('tooltip', 'metric'),
+                            ('break_by', 'attribute'), ('color_by', 'attribute')):
+                for v in _as_list(it.get(k)):
+                    need(f'{w} {k}', v, kind)
+        for a in it.get('keep_only') or {}:
+            need(f'{w} keep_only', a, 'attribute')
         if typ == 'grid':
             for k, kind in (('rows', 'attribute'), ('columns', 'attribute'), ('metrics', 'metric')):
                 for v in _as_list(it.get(k)):

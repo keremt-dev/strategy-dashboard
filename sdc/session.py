@@ -12,8 +12,9 @@ import json
 import re
 import time
 
-from .constants import (AUTO_SUMMARY_INSTRUCTION, chart_look, iconic_kpi_look, CUSTOM_VIS_CLASS, DONUT_LABEL, DONUT_ZONE, GRAPH_MATRIX_CLASS,
-                        KPI_CARD_CLASS, MAP_DEFAULTS, MAP_TYPE, MAP_ZONE, MAPBOX_CLASS, METRIC_NAMES, TEXT_HEIGHT_PAD, VIS, ZONE)
+from .constants import (AUTO_SUMMARY_INSTRUCTION, chart_look, iconic_kpi_look, CUSTOM_VIS_CLASS, DONUT_LABEL, DONUT_ZONE, GANTT_ZONE,
+                        GRAPH_MATRIX_CLASS,
+                        KPI_CARD_CLASS, MAP_DEFAULTS, MAP_TYPE, MAP_ZONE, MAPBOX_CLASS, METRIC_NAMES, TEXT_HEIGHT_PAD, UNIT, VIS, ZONE)
 from .transport import StrategyError
 from .util import (bgr, date_preset, esc_attr, jdump, js_num, js_str, parse_float_prefix, random_key32, rich_text_value,
                    to_fixed_num)
@@ -104,6 +105,17 @@ def _drop_zones(key, widget_type):
 def _incremental_fetch_off(key, unit_type=521):
     return {'act': 'format', 'unitKey': key, 'unitType': unit_type, 'formatType': 1,
             'format': {'FormattingIncrementalFetch': {'EnableIFOnGrid': 0}}}
+
+
+def _gantt_threshold(i, attr_id, attr_name, value, color):
+    """One color rule of the Gantt's Thresholds dialog ("Based on" an attribute on Status, one element)."""
+    k = f'threshold-{i}'
+    return {'id': k, 'key': k, 'enabled': True, 'name': attr_name, 'title': attr_name, 'sourceMode': 'basedOn',
+            'thresholdType': 'custom', 'predefinedType': '', 'targetField': 'Status', 'dropZoneRole': 'Status',
+            'columnKey': 'Status', 'targetObjectId': attr_id, 'targetObjectName': attr_name,
+            'targetObjectType': 'attribute', 'targetObjectIconType': 'attribute', 'operator': 'in', 'value': value,
+            'value2': f'{attr_id}:{value}', 'values': f'{value}, {attr_id}:{value}', 'color': color,
+            'dataReplaceEnabled': False, 'conditionSummary': f'{attr_name} in {value}', 'priority': i}
 
 
 class Session:
@@ -541,6 +553,43 @@ class Session:
             _drop_zones(new_key, 7),
             _custom_vis_format(new_key, vis_name),
             {'act': 'changeGridDisplayMode', 'nodeKey': new_key, 'displayMode': 1}], [new_key])
+
+    # ---- Gantt (reference/gantt-catalog.md) ----
+    def insert_gantt(self, new_key, layout, dataset_id, row, start, end, status=None, status_name=None, colors=None,
+                     hours='0-24', zoom='hours', page_key='K53', proto_key='K51', props=None):
+        """Gantt chart: one row per `row` element, one bar per start / end pair. All fields are attribute ids; start and
+        end are date-time attributes. colors: {status element: '#hex'}. hours: the part of the day drawn ('0-24'; the
+        editor's own default, 9-17, hides night bars). Incremental fetch is switched off, or later rows are dropped
+        without any message."""
+        self.insert_custom_vis(new_key, 'GanttChart', layout, page_key, proto_key)
+        self.edit([_incremental_fetch_off(new_key)], [new_key])
+        fields = [('row', row), ('start', start), ('end', end)] + ([('status', status)] if status else [])
+        self.fill_zones(new_key, dataset_id, [{'zoneId': GANTT_ZONE[z], 'unitId': u, 'unitType': UNIT['attribute']}
+                                              for z, u in fields])
+        p = {'ftFgGrpA': '1', 'zoomLevel': zoom, 'workingHours': hours}
+        if colors:
+            p['thresholds'] = jdump([_gantt_threshold(i, status, status_name, v, c)
+                                     for i, (v, c) in enumerate(colors.items())])
+        return self.set_widget_props(new_key, CUSTOM_VIS_CLASS, {**p, **(props or {})}, 'cvp')
+
+    # ---- bubble (reference/bubble-catalog.md) ----
+    def insert_bubble(self, new_key, layout, dataset_id, x, y, break_by=(), color_by=None, size=None, tooltip=(),
+                      page_key='K53', proto_key='K51', props=None):
+        self.insert_chart(new_key, VIS['scatter'], layout, page_key, proto_key)
+        color = color_by or (break_by[0] if break_by else None)
+        self.fill_zones(new_key, dataset_id, [
+            {'zoneId': ZONE['xAxis'], 'unitId': x, 'unitType': 4}, {'zoneId': ZONE['yAxis'], 'unitId': y, 'unitType': 4},
+            *({'zoneId': ZONE['breakBy'], 'unitId': a, 'unitType': 12, 'unitPos': i + 1} for i, a in enumerate(break_by)),
+            *([{'zoneId': ZONE['colorBy'], 'unitId': color, 'unitType': 12}] if color else []),
+            *([{'zoneId': ZONE['sizeBy'], 'unitId': size, 'unitType': 4}] if size else []),
+            *({'zoneId': ZONE['tooltip'], 'unitId': m, 'unitType': 4, 'unitPos': i + 1} for i, m in enumerate(tooltip))])
+        return self.chart_format(new_key, VIS['scatter'], {'LegendVisibleness': 'Show', 'DataLabel': 'Hide', **(props or {})})
+
+    def keep_only(self, viz_key, attr_id, values):
+        """Visualization filter: keep these elements of an attribute."""
+        return self.edit([{'act': 'keepOnly', 'keyContext': viz_key, 'selectorObjects': [{'keepOnly': True, 'data': [
+            [{'tid': attr_id, 'eid': f'h{js_str(v)};{attr_id}', 'fm': '0', 'v': v, 'isDe': False}] for v in values]}]}],
+            [viz_key, self.node])
 
     # ---- Map (Mapbox; reference/map-catalog.md) ----
     def insert_mapbox(self, new_key, layout, page_key='K53', proto_key='K51'):

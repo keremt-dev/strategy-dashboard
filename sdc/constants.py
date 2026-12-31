@@ -33,6 +33,10 @@ MAP_DEFAULTS = {
     'mp': '{"lng":-96.5,"lat":38.5}', 'mbr': '0', 'mpt': '0', 'maxst': '1', 'minst': '1'}
 MAP_TYPE = {'bubble': '2', 'area': '3'}   # Data Points > Type (gtp); Marker not read yet
 
+# Gantt chart (custom visualization GanttChart; reference/gantt-catalog.md).
+GANTT_ZONE = {'row': 3, 'start': 4, 'end': 6, 'status': 8}
+GANTT_ZOOM = ('hours', 'days')
+
 GRAPH_MATRIX_CLASS = 'com.microstrategy.flex.viewer.GraphMatrixViewer'
 KPI_CARD_CLASS = 'com.microstrategy.web.vf.viewer.KPICardApplicationViewer'
 CUSTOM_VIS_CLASS = 'com.microstrategy.web.vf.viewer.CustomVisApplicationViewer'
