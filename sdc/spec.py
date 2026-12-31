@@ -211,7 +211,7 @@ def check_keep_only(w, ko):
 
 
 TARGET_SOURCES = ('chart', 'line', 'grid', 'bubble')
-TARGETS = ('kpi_card', 'chart', 'line', 'grid', 'bubble')
+TARGETS = ('kpi_card', 'iconic_kpi', 'chart', 'line', 'grid', 'bubble')
 
 
 def filter_targets(it, page_items):
