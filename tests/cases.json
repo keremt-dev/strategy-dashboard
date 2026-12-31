@@ -1722,5 +1722,81 @@
     "value": 1
    }
   }
+ },
+ {
+  "name": "insert_bubble",
+  "js": "insertBubble",
+  "opts": {
+   "newKey": "W70",
+   "layout": {
+    "t": "b",
+    "o": "h",
+    "children": [
+     {
+      "t": "c",
+      "k": "K52",
+      "l": 50
+     },
+     {
+      "t": "c",
+      "k": "W70",
+      "l": 50
+     }
+    ]
+   },
+   "datasetId": "DS",
+   "x": "M1",
+   "y": "M2",
+   "breakBy": [
+    "A1",
+    "A2"
+   ],
+   "size": "M3",
+   "tooltip": [
+    "M4"
+   ]
+  }
+ },
+ {
+  "name": "insert_bubble_color",
+  "js": "insertBubble",
+  "opts": {
+   "newKey": "W70",
+   "layout": {
+    "t": "b",
+    "o": "h",
+    "children": [
+     {
+      "t": "c",
+      "k": "K52",
+      "l": 50
+     },
+     {
+      "t": "c",
+      "k": "W70",
+      "l": 50
+     }
+    ]
+   },
+   "datasetId": "DS",
+   "x": "M1",
+   "y": "M2",
+   "colorBy": "A1",
+   "props": {
+    "DataLabel": "Show only text"
+   }
+  }
+ },
+ {
+  "name": "keep_only",
+  "js": "keepOnly",
+  "args": [
+   "W70",
+   "A1",
+   [
+    "East",
+    "Işıklı"
+   ]
+  ]
  }
 ]

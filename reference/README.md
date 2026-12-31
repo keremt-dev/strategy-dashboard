@@ -32,6 +32,7 @@ When you rebuild a dashboard from an image:
 | [bubble-catalog.md](bubble-catalog.md) | Bubble and scatter charts: two metric axes, Break By, optional Size By | `insertBubble` |
 | [heatmap-catalog.md](heatmap-catalog.md) | Heat Map: nested rectangles sized by one metric and colored by another, percentile color bands | `insertHeatmap` |
 | [sankey-catalog.md](sankey-catalog.md) | Sankey Diagram: flows between two or more attribute levels | `insertSankey` |
+| [gantt-catalog.md](gantt-catalog.md) | Gantt chart: several bars per row, hour or day scale, colors by status | `insert_gantt` (Python only) |
 | [map-catalog.md](map-catalog.md) | Mapbox map: bubbles, markers or areas, lat/long forms, size and color by, value thresholds; plus area-chart small multiples | `insertMapbox`, `metricThresholds` |
 | [correlation-catalog.md](correlation-catalog.md) | Scatter plot, combo (bar plus line on two axes), bubble, matrix bar | `insertChart`, `chartFormat` |
 | [deviation-catalog.md](deviation-catalog.md) | Diverging bars, diverging stacked bar, tornado, stacked area: color by sign, custom origin, negated metrics | `insertChart`, `chartFormat`, `metricThresholds` |

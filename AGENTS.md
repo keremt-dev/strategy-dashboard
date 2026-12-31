@@ -46,7 +46,7 @@ then `sdc check` and `sdc build` the spec. A spec's `project_id` overrides `SDC_
 
 **Switch to the browser and the JavaScript client only when** the dashboard needs a helper the Python builder doesn't
 have yet. As of 2026-12-09 those are on-canvas and object selectors, Modern Grids with row or column sets (microcharts
-included), heat map, Sankey, bubble, stacked bar and time attributes ([README.md](README.md), top: "not yet
+included), heat map, Sankey, stacked bar with rounded segments and time attributes ([README.md](README.md), top: "not yet
 ported"). When you switch, tell the user first, in one line, which helper forces it, and prefer the browser where
 they're already signed in over a fresh one.
 
