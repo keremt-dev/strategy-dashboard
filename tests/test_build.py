@@ -8,8 +8,8 @@ from sdc.build import Builder
 from sdc.spec import Names, SpecError, check_data, check_structure
 
 ROOT = Path(__file__).parent.parent
-SERVER = (Path(__file__).parent / 'fixtures' / 'server.json').read_text()
-HUB = json.loads((ROOT / 'examples' / 'enterprise-hub.json').read_text())
+SERVER = (Path(__file__).parent / 'fixtures' / 'server.json').read_text(encoding='utf-8')
+HUB = json.loads((ROOT / 'examples' / 'enterprise-hub.json').read_text(encoding='utf-8'))
 ATTRS = ['Year Month', 'Product Line', 'Product Type', 'State Code']
 METRICS = ['Premium Amount', 'Face Amount', 'Gross Deposits', 'Net Flows', 'Earned Premium', 'Withdrawals And Surrenders']
 AVAILABLE = {'attributes': [{'name': n, 'id': f'A{i:031d}'} for i, n in enumerate(ATTRS)],

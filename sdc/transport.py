@@ -45,7 +45,7 @@ def load_env(path=None):
     env = {}
     p = Path(path) if path else Path(__file__).resolve().parent.parent / '.env'
     if p.exists():
-        for line in p.read_text().splitlines():
+        for line in p.read_text(encoding='utf-8').splitlines():
             line = line.strip()
             if line and not line.startswith('#') and '=' in line:
                 k, v = line.split('=', 1)
@@ -166,7 +166,7 @@ class Connection:
                 'cookies': [{'name': c.name, 'value': c.value, 'domain': c.domain, 'path': c.path}
                             for c in self.http.cookies]}
         fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, 'w') as fh:
+        with os.fdopen(fd, 'w', encoding='utf-8') as fh:
             json.dump(data, fh)
 
     def resume(self):
@@ -174,7 +174,7 @@ class Connection:
         f = self._session_file()
         if not f.exists():
             return False
-        data = json.loads(f.read_text())
+        data = json.loads(f.read_text(encoding='utf-8'))
         for c in data.get('cookies', []):
             self.http.cookies.set(c['name'], c['value'], domain=c['domain'], path=c['path'])
         self._use_token(data['token'])
