@@ -118,8 +118,10 @@ class Builder:
         if sp.get('derived_metrics'):
             self._phase('derived metrics')
             for dm in sp['derived_metrics']:
-                mid = self._step(f'derived metric {dm["name"]}', lambda: s.create_derived_metric(
-                    self.ds_id, dm['name'], dm['formula'], dm.get('format')))
+                # A rejected formula also breaks the draft (later, correct ones fail too), so stop at the first and name it.
+                mid = self._step(f'derived metric {dm["name"]} = {dm["formula"]}, rejected or failed '
+                                 f'(see reference/level-metrics.md)', lambda: s.create_derived_metric(
+                                     self.ds_id, dm['name'], dm['formula'], dm.get('format')))
                 self.names.metrics[dm['name']]['id'] = mid
         self._phase('pages')
         for i, pg in enumerate(sp['pages']):
