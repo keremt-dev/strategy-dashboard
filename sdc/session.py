@@ -62,6 +62,14 @@ def metric_not_null_node(metric_id, metric_name):
     return f'<nd et="10" fn="55" fnt="1"><m did="{metric_id}" t="4" n="{esc_attr(metric_name)}"></m></nd>'
 
 
+def attribute_not_null_node(attr_id, attr_name, form_id, form_name, is_text):
+    """The attribute form has a value. Is Not Null keeps empty text, so a text form is compared with "" instead, which
+    leaves out both."""
+    form = f'<a did="{attr_id}" t="12" n="{esc_attr(attr_name)}"></a><fm did="{form_id}" n="{esc_attr(form_name)}"></fm>'
+    return (f'<nd et="2" fn="7">{form}<cs><c v="" dtp="8"></c></cs></nd>' if is_text
+            else f'<nd et="2" fn="55">{form}</nd>')
+
+
 def new_object_id(response_text, name):
     """Id of a just-created derived object, from the edit response (the server may append " 1" to the name)."""
     esc = re.sub(r'[.*+?^${}()|[\]\\/]', lambda m: '\\\\?\\/' if m.group(0) == '/' else '\\' + m.group(0), name)
@@ -465,6 +473,13 @@ class Session:
             self.edit([{'act': 'numberFormat', 'unitId': mid, 'unitType': 4, 'c': 7, 'f': number_format}], [self.node])
         return mid
 
+    def create_derived_attribute(self, dataset_id, name, formula, form='ID'):
+        """Dataset-level derived attribute with one form. The formula can use attribute forms only: one with a metric in
+        it is rejected."""
+        t = self.edit([{'act': 'addDAToDataset', 'isTokenStream': False, 'name': name, 'dsid': dataset_id,
+                        'forms': [{'n': form, 'formula': formula, 'bft': 1}]}], [self.node])
+        return new_object_id(t, name)
+
     def number_format(self, metric_ids, f, category=7, viz_key=None):
         """viz_key: format the metrics in that visualization only (a Grid (Modern)'s gridKey); else dashboard-wide."""
         return self.edit([{'act': 'numberFormat', 'unitId': u, 'unitType': 4, 'c': category, 'f': f,
@@ -515,6 +530,27 @@ class Session:
         return self.edit([{'act': 'saveViewFilterLimit', 'nodeKey': viz_key, 'limitToRemove': [], 'limitExp':
                            '<exp><nd et="14" fn="19"><nds>' + ''.join(metric_not_null_node(i, n) for i, n in metrics)
                            + '</nds></nd></exp>'}], [viz_key])
+
+    def attributes_not_null(self, viz_key, attributes):
+        """Leave out rows where one of these attributes, [(id, name, form id, form name, is_text)], is empty."""
+        return self.edit([{'act': 'saveViewFilter', 'nodeKey': viz_key, 'expr': '<exp><nd et="14" fn="19"><nds>'
+                           + ''.join(attribute_not_null_node(*a) for a in attributes) + '</nds></nd></exp>'}], [viz_key])
+
+    def hide_field_when(self, field_key, node_key, dataset_id, metric_id, metric_name, rules):
+        """Conditional Display of a text, rich text, image or shape: hidden when one of rules [(op, value)] holds; op
+        'null' means the metric is empty. The expression must name the dataset (dsid) and its
+        type (dst), or the condition is saved but ignored."""
+        m = f'<m t="4" n="{esc_attr(metric_name)}" did="{metric_id}" dsid="{dataset_id}" dst="3"></m>'
+        acts = []
+        for i, (op, value) in enumerate(rules):
+            nd = (f'<nd fn="55" fnt="1" et="10">{m}</nd>' if op == 'not null' else
+                  f'<nd fn="54" fnt="1" et="10">{m}</nd>' if op == 'null' else
+                  f'<nd fn="{QUAL_FN[op]}" fnt="1" et="10">{m}<cs><c v="{js_num(value)}" dtp="5"></c></cs></nd>')
+            acts.append({'act': 'addThreshold', 'groupNodeKey': node_key, 'nodeKey': field_key, 'thresholdIdx': i + 1,
+                         'threshold': {'n': f'threshold {i}', 'scope': 1, 'rtp': -1, 'rtxt': '',
+                                       'expr': f'<exp><nd et="14" fn="19"><nds>{nd}</nds></nd></exp>',
+                                       'fmt': {'FormattingAppearance': {'Visible': 0}}}})
+        return self.edit(acts, [node_key])
 
     def condition_thresholds(self, viz_key, target_metric_id, rules):
         """Thresholds on a metric decided by a condition, often on another metric: rules = [{'metricId', 'metricName',

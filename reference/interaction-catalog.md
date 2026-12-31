@@ -1,4 +1,4 @@
-# Click to filter, grid totals, column widths, "no data" text
+# Click to filter, conditional display, grid totals, column widths, "no data" text
 
 Read from what the editor of Library 11.6.1200 sends (December 2026), for a chart and for a Grid (Modern).
 
@@ -52,8 +52,11 @@ objects. A classic grid uses `changeXtabColumnWidth` in pixels instead, which th
 
 ## Rows without a value
 
-`"not_null": ["<metric>"]` leaves out rows where that metric is empty (Edit Filter > Is Not Null). It shares one expression with
-`limit`, so the builder writes both together.
+`"not_null": ["<metric or attribute>"]` leaves out rows where one of them is empty (Edit Filter > Is Not Null).
+
+- Metrics share one expression with `limit`, so the builder writes both together.
+- Attributes go in the visualization's filter (`saveViewFilter`) and can be combined with `keep_only`. Is Not Null keeps empty
+  text, so for a text form the builder sends `<> ""` instead, which leaves out both.
 
 ## "No data" text
 
@@ -62,5 +65,18 @@ dashboard, not for one visualization.
 
 ## Conditional Display
 
-Not built. The editor's list under New Condition offers only dashboard parameters and Mobile ID, no metrics or attributes, so
-"show this when a value passes a limit" cannot be set up this way.
+`"show_when"` or `"hide_when"`: `{"metric", "op", "value"}` on a `text`, `rich_text`, `image` or `shape`, for example a warning
+that appears when a total passes a limit. It follows the filter panel. The editor itself shows every item while editing.
+
+Library only knows "hide when". `show_when` is sent as the opposite condition plus "is null", so the item is also hidden when
+the metric has no value. With `hide_when` it stays visible then.
+
+```js
+{ act: 'addThreshold', groupNodeKey: <node key>, nodeKey: <field key>, thresholdIdx: 1, threshold: { n: 'threshold 0', scope: 1,
+  rtp: -1, rtxt: '', expr: '<exp>…<m t="4" n="…" did="…" dsid="<dataset>" dst="3"></m>…</exp>', fmt: { FormattingAppearance: { Visible: 0 } } } }
+```
+
+- Without `dsid` and `dst`, or with the two node keys swapped, the edit succeeds and the condition does nothing.
+- **Visualizations cannot use it.** On a chart, New Condition offers only Mobile ID: no metrics, no attributes, and no dashboard
+  parameters (tried with a value parameter and an element list parameter). The spec check refuses it there.
+- The editor also offers attribute conditions on these items. They are not built.

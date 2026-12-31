@@ -1,11 +1,12 @@
 """Gantt, bubble, combo axes, chart limits and thresholds, keep_only and add_to_library: spec checks and what is sent."""
 import copy
+import json
 import unittest
 
 from sdc.build import Builder
 from sdc.constants import METRIC_NAMES, ZONE
-from sdc.spec import SpecError, check_structure
-from sdc.transport import StrategyError
+from sdc.spec import SpecError, check_data, check_structure, Names
+from sdc.transport import Connection, StrategyError
 from tests.test_build import FakeConn, acts
 
 KPI = {'id': 'k', 'type': 'kpi_card', 'metric': 'Net Flows', 'box': [0, 0, 100, 10]}
@@ -202,6 +203,94 @@ class Sent(unittest.TestCase):
         _, _, r = build(spec(BAR, add_to_library=True), Conn())
         self.assertEqual(r['id'], 'SAVED')
         self.assertFalse(r['report'][-1][2])
+
+
+
+TEXT = {'id': 't', 'type': 'text', 'text': 'Over the limit', 'box': [0, 0, 5, 5]}
+TOP2 = {'name': 'Line (top 2)', 'attribute': 'Product Line', 'keep': {'top': 2, 'by': 'Net Flows'}, 'others': 'Others'}
+
+
+class CubeConn(FakeConn):
+    """Forms on the attributes, an id for the derived attribute, and cube data in two pages."""
+    top_elements = Connection.top_elements
+
+    def cube(self, ds):
+        form = {'text': {'id': 'F1', 'name': 'ID', 'baseFormType': 'text', 'baseFormCategory': 'ID'},
+                'date': {'id': 'F2', 'name': 'ID', 'baseFormType': 'dateTime', 'baseFormCategory': 'ID'}}
+        return {'definition': {'availableObjects': {
+            'attributes': [{'name': n, 'id': i, 'forms': [form['date' if n == 'Year Month' else 'text']]} for n, i in A.items()],
+            'metrics': [{'name': n, 'id': i} for n, i in M.items()]}}}
+
+    def task(self, params):
+        t = super().task(params)
+        new = [a['name'] for a in json.loads(params.get('params', '{}')).get('actions', []) if a['act'] == 'addDAToDataset']
+        return t + ''.join(f'"n":"{n}","did":"{"E" * 32}"' for n in new)
+
+    def api(self, method, path, body=None):
+        if path.startswith('/v2/cubes/') and '/instances' in path:
+            self.apis.append((method, path, body))
+            rows = [[0], [1]] if method == 'POST' else [[2], [3]]
+            raw = [[5], [None]] if method == 'POST' else [[9], [7]]
+            return {'instanceId': 'I', 'definition': {'grid': {'rows': [{'elements': [
+                {'formValues': [v]} for v in ('Life', 'Empty', 'Auto', '')]}]}},
+                'data': {'paging': {'total': 4}, 'headers': {'rows': rows}, 'metricValues': {'raw': raw}}}
+        return super().api(method, path, body)
+
+
+class OthersConditionsNotNull(unittest.TestCase):
+    def test_group_top(self):
+        item = {**BAR, 'zones': {'yAxis': 'Line (top 2)', 'xAxis': 'Net Flows'}}
+        conn, b, _ = build(spec(item, groups=[TOP2]), CubeConn())
+        a, = [a for a in acts(conn) if a['act'] == 'addDAToDataset']
+        self.assertEqual(a['forms'][0]['formula'],
+                         'If(([Product Line]@ID In ("Auto", "Life")), [Product Line]@ID, "Others")')
+        self.assertIn('E' * 32, [u['unitId'] for u in zone_units(conn, b.keys['b']['key'])])
+
+    def test_group_list(self):
+        conn, _, _ = build(spec(groups=[{**TOP2, 'keep': ['Life']}]), CubeConn())
+        self.assertFalse([p for _, p, _ in conn.apis if '/instances?' in p and 'cubes' in p])
+
+    def test_group_checks(self):
+        for bad, text in (({**TOP2, 'keep': {'top': 0, 'by': 'Net Flows'}}, 'top'), ({**TOP2, 'keep': ['a"b']}, 'quotes'),
+                          ({**TOP2, 'others': None}, 'needs'), ({**TOP2, 'name': 'a[b'}, 'brackets')):
+            p = check_structure(spec(groups=[bad]))
+            self.assertTrue(any(text in x for x in p), p)
+        av = CubeConn().cube('D')['definition']['availableObjects']
+        for bad, text in (({**TOP2, 'attribute': 'Year Month'}, 'no text form'), ({**TOP2, 'name': 'Product Line'}, 'already'),
+                          ({**TOP2, 'keep': {'top': 2, 'by': 'Mine'}}, 'derived metric')):
+            p = check_data(spec(groups=[bad], derived_metrics=[{'name': 'Mine', 'formula': '[Net Flows]'}]), Names(av))
+            self.assertTrue(any(text in x for x in p), p)
+
+    def test_show_when_hides_on_the_opposite_and_on_empty(self):
+        conn, b, _ = build(spec({**TEXT, 'show_when': {'metric': 'Net Flows', 'op': '>', 'value': 5}}))
+        th = [a for a in acts(conn) if a['act'] == 'addThreshold']
+        k = b.keys['t']
+        self.assertEqual([(a['groupNodeKey'], a['nodeKey'], a['thresholdIdx']) for a in th],
+                         [(k['node'], k['key'], 1), (k['node'], k['key'], 2)])
+        self.assertIn('fn="11"', th[0]['threshold']['expr'])   # <=
+        self.assertIn(f'dsid="{"D" * 32}" dst="3"', th[0]['threshold']['expr'])
+        self.assertIn('fn="54"', th[1]['threshold']['expr'])   # is null
+
+    def test_hide_when(self):
+        conn, _, _ = build(spec({**TEXT, 'hide_when': {'metric': 'Net Flows', 'op': '<', 'value': 5}}))
+        a, = [a for a in acts(conn) if a['act'] == 'addThreshold']
+        self.assertIn('fn="9"', a['threshold']['expr'])
+        self.assertEqual(a['threshold']['fmt'], {'FormattingAppearance': {'Visible': 0}})
+
+    def test_condition_checks(self):
+        c = {'metric': 'Net Flows', 'op': '>', 'value': 5}
+        for item, text in (({**BAR, 'show_when': c}, 'only works on'), ({**TEXT, 'show_when': c, 'hide_when': c}, 'not both'),
+                           ({**TEXT, 'show_when': {**c, 'op': 'over'}}, 'op one of')):
+            p = check_structure(spec(item))
+            self.assertTrue(any(text in x for x in p), p)
+
+    def test_not_null_attributes(self):
+        conn, _, _ = build(spec({**BAR, 'not_null': ['Product Line', 'Year Month', 'Net Flows']}), CubeConn())
+        f, = [a['expr'] for a in acts(conn) if a['act'] == 'saveViewFilter']
+        self.assertIn('fn="7"><a did="' + A['Product Line'], f)       # text: <> "" also leaves out empty text
+        self.assertIn('fn="55"><a did="' + A['Year Month'], f)
+        lim, = [a['limitExp'] for a in acts(conn) if a['act'] == 'saveViewFilterLimit']
+        self.assertIn(M['Net Flows'], lim)
 
 
 if __name__ == '__main__':
